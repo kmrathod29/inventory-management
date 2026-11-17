@@ -536,7 +536,7 @@ export function BillDialog({
     setPrintStatus("saving");
     try {
       await new Promise((resolve) => window.requestAnimationFrame(resolve));
-      if (!savedBillIdRef.current && !(await handleSave({ keepOpen: true }))) return;
+      if (isEditing && !(await handleSave({ keepOpen: true }))) return;
       if (!isNew && !savedInvoiceRef.current) {
         savedInvoiceRef.current = {
           ...(bill.invoiceData || invoice),

@@ -325,6 +325,7 @@ html, body {
 /* ── Right column: financial summary and certification are designed with separate proportions ── */
 .foot-cell-summary {
   grid-column: 2; grid-row: 1 / span 2;
+  display: flex; flex-direction: column;
   padding-top: 1.5mm;
   min-height: 69mm;
 }
@@ -398,7 +399,7 @@ html, body {
 }
 
 .continuation {
-  height: 100%; display: flex; flex-direction: column;
+  height: auto; flex: 1; display: flex; flex-direction: column;
   align-items: center; justify-content: center;
   text-align: center; font-size: 9.3pt; font-weight: 800;
 }
@@ -528,7 +529,7 @@ function footer(page,total,last){
   const i=D.invoice, t=D.totals;
 
   /* ─── Row 1 right: financial summary (Grand Total + Total in Words) ─── */
-  const summaryContent = last
+  const summaryContent = (last
     ? '<div class="summary-lines">'
         +'<div class="summary-line"><span>Taxable Amount</span><strong>'+money(t.taxable)+'</strong></div>'
         +'<div class="summary-line"><span>Total Tax</span><strong>'+money(t.tax)+'</strong></div>'
@@ -539,9 +540,9 @@ function footer(page,total,last){
           +'<div class="foot-title">Total in Words</div>'
           +'<div class="words-content">'+esc(D.amountInWords)+'</div>'
         +'</div>'
-        +'<div class="cert-text">'+esc(i.certification)+' (E &amp; O.E.)</div>'
       +'</div>'
-    : '<div class="continuation">CONTINUED ON NEXT PAGE<span>Final invoice summary will appear on the last page.</span></div>';
+    : '<div class="continuation">CONTINUED ON NEXT PAGE<span>Final invoice summary will appear on the last page.</span></div>')
+    +'<div class="cert-text">'+esc(i.certification)+' (E &amp; O.E.)</div>';
 
   /* ─── Row 1 left: Bank Details + QR ─── */
   const bankSection = '<div class="foot-title">Bank Details</div>'
