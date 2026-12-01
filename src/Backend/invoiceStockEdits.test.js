@@ -98,6 +98,36 @@ test("editing increased or decreased quantities reconciles only the difference",
   } finally { db.close(); }
 });
 
+test("rejects new bills whose combined product quantities exceed available stock", () => {
+  const { db, service, customerId } = setup();
+  try {
+    assert.throws(() => service.addBill(customerId, bill([
+      { productName: "Tea", quantity: 15, priceAtSale: 12 },
+      { productName: "Tea", quantity: 6, priceAtSale: 13 },
+    ])), /Insufficient stock for "Tea".*Available: 20; requested: 21/);
+    assert.equal(stock(db, "Tea"), 20);
+    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM bills").get().count, 1);
+  } finally { db.close(); }
+});
+
+test("rejects bill edits that would oversell without changing existing stock or items", () => {
+  const { db, service, billId } = setup();
+  try {
+    assert.throws(() => service.editBill(billId, bill([
+      { productName: "Tea", quantity: 31, priceAtSale: 12 },
+      { productName: "Coffee", quantity: 2, priceAtSale: 15 },
+    ])), /Insufficient stock for "Tea".*Available: 30; requested: 31/);
+    assert.equal(stock(db, "Tea"), 20);
+    assert.deepEqual(
+      db.prepare("SELECT product_name, quantity FROM bill_items WHERE bill_id = ? ORDER BY product_name").all(billId),
+      [
+        { product_name: "Coffee", quantity: 2 },
+        { product_name: "Tea", quantity: 10 },
+      ],
+    );
+  } finally { db.close(); }
+});
+
 test("removing one invoice product restores its stock", () => {
   const { db, service, billId } = setup();
   try {

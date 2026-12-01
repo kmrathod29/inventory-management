@@ -74,6 +74,7 @@ test("loads defaults and persists validated settings", () => {
       tpinNumber: "",
       vatPercent: "13",
       outOfGujarat: false,
+      showIgstColumn: true,
     });
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -102,6 +103,10 @@ test("rejects malformed settings and unsupported payment defaults", () => {
     assert.throws(
       () => saveAppConfig(configPath, { invoiceDefaults: { vatPercent: "101" } }),
       /Default VAT percentage must be between 0 and 100/,
+    );
+    assert.throws(
+      () => saveAppConfig(configPath, { invoiceDefaults: { showIgstColumn: "no" } }),
+      /Invoice default "showIgstColumn" must be true or false/,
     );
     assert.throws(
       () => saveAppConfig(configPath, { inventoryAddItemMode: "unknown" }),

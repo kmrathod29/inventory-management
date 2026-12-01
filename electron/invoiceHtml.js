@@ -1,4 +1,12 @@
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]);
+export function formatInvoiceTableTotal(value) {
+  const amount = Math.round((Number(value) || 0) * 100) / 100;
+  return amount.toLocaleString("en-IN", {
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+}
+
 function getTaxRate(item, invoice) {
   const category = String(item.category || "General").trim().toLocaleLowerCase();
   const rates = invoice.categoryTaxRates || {};
@@ -64,6 +72,8 @@ export function createInvoiceHtml(invoice, { qrDataUrl = "", logoDataUrl = "", a
       email: invoice.shopEmail,
       gstin: invoice.tpinNumber || invoice.shopGstin,
       pan: invoice.shopPan,
+      outOfGujarat: invoice.outOfGujarat === true,
+      showIgstColumn: invoice.showIgstColumn !== false,
       invoiceNumber: invoice.invoiceNumber,
       date: invoice.date,
       customerName: invoice.customerName ?? invoice.buyerName,
@@ -96,9 +106,9 @@ export function createInvoiceHtml(invoice, { qrDataUrl = "", logoDataUrl = "", a
   --header-height: 30mm;
   --customer-height: 35mm;
   --product-header-height: 11mm;
-  --product-body-height: 78mm;
+  --product-body-height: 97mm;
   --page-total-height: 7mm;
-  --footer-height: 100mm;
+  --footer-height: 81mm;
   --border-width: 0.4mm;
   --border-width-outer: 0.5mm;
   --ink: #000;
@@ -280,15 +290,15 @@ html, body {
 /* ═══════════════════════════ FOOTER ═══════════════════════════ */
 /*  3-row × 2-column shared grid — left and right cells share identical row heights
     so their borders form one continuous horizontal line across the full width.
-    Row 1 (45mm) : Bank Details        | Financial Summary (Grand Total + Words)
+    Row 1 (41mm) : Bank Details        | Financial Summary (Grand Total + Words)
     Row 2 (24mm) : Terms & Conditions  | Certification
-    Row 3 (31mm) : Customer Signature  | Authorised Signatory
-    Total = 100mm = footer-height exactly. */
+    Row 3 (16mm) : Customer Signature  | Authorised Signatory
+    Total = 81mm = footer-height exactly. */
 .footer {
   height: var(--footer-height); flex: none;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  grid-template-rows: 45mm 24mm 31mm;
+  grid-template-rows: 41mm 24mm 16mm;
   border: var(--border-width-outer) solid var(--line);
   margin-top: 1.8mm;
 }
@@ -306,20 +316,21 @@ html, body {
   border-bottom: var(--border-width) solid var(--line);
   display: flex; flex-direction: column; justify-content: flex-start;
   padding-top: 0;
-  min-height: 45mm;
+  min-height: 41mm;
 }
 .foot-cell-terms {
   grid-column: 1; grid-row: 2;
   border-right: var(--border-width) solid var(--line);
   border-bottom: var(--border-width) solid var(--line);
   display: flex; flex-direction: column;
+  padding-top: .5mm;
   min-height: 24mm;
 }
 .foot-cell-custsig {
   grid-column: 1; grid-row: 3;
   border-right: var(--border-width) solid var(--line);
   position: relative;
-  min-height: 31mm;
+  min-height: 16mm;
 }
 
 /* ── Right column: financial summary and certification are designed with separate proportions ── */
@@ -327,12 +338,12 @@ html, body {
   grid-column: 2; grid-row: 1 / span 2;
   display: flex; flex-direction: column;
   padding-top: 1.5mm;
-  min-height: 69mm;
+  min-height: 65mm;
 }
 .foot-cell-auth {
   grid-column: 2; grid-row: 3;
   position: relative;
-  min-height: 31mm;
+  min-height: 16mm;
 }
 
 /* Terms content vertically centered below heading */
@@ -430,9 +441,18 @@ const D=${json};
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
 const money=v=>String.fromCharCode(8377)+(Number(v)||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
 const numeric=v=>(Number(v)||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+const totalNumber=${formatInvoiceTableTotal.toString()};
+const totalMoney=v=>String.fromCharCode(8377)+totalNumber(v);
 const rateText=v=>(Number(v)||0).toLocaleString("en-IN",{maximumFractionDigits:2});
-const widths=['4%','22.5%','5.7%','4.5%','8.5%','9%','3%','8.2%','3.7%','10%','3%','8.2%','9.7%'];
-const columns='<colgroup>'+widths.map(width=>'<col style="width:'+width+'">').join('')+'</colgroup>';
+const widths=[6,null,12,8,15,18,8,17,8,17,8,17,18]; // millimeters; the product-name column takes the remainder.
+const tableContentWidth=198; // 210 mm page less side padding and outer table borders.
+const showIgstColumns=D.invoice.outOfGujarat||D.invoice.showIgstColumn!==false;
+function columns(showIgst){
+  const selected=widths.filter((_,index)=>showIgst||(index!==10&&index!==11));
+  const fixedWidth=selected.reduce((sum,width)=>sum+(width??0),0);
+  const nameWidth=tableContentWidth-fixedWidth;
+  return '<colgroup>'+selected.map(width=>'<col style="width:'+(width??nameWidth)+'mm">').join('')+'</colgroup>';
+}
 
 function heading(){
   const i=D.invoice;
@@ -470,7 +490,7 @@ function heading(){
   +'</section>';
 }
 
-function productRow(r){
+function productRow(r,showIgst){
   return '<tr class="product-row">'
     +'<td class="center">'+r.index+'</td>'
     +'<td class="name">'+esc(r.name)+'</td>'
@@ -482,16 +502,15 @@ function productRow(r){
     +'<td class="left-num">'+numeric(r.cgst)+'</td>'
     +'<td class="center">'+rateText(r.sgstRate)+'</td>'
     +'<td class="left-num">'+numeric(r.sgst)+'</td>'
-    +'<td class="center">'+rateText(r.igstRate)+'</td>'
-    +'<td class="left-num">'+numeric(r.igst)+'</td>'
-    +'<td class="left-num">'+numeric(r.total)+'</td>'
+    +(showIgst?'<td class="center">'+rateText(r.igstRate)+'</td><td class="left-num">'+numeric(r.igst)+'</td>':'')
+    +'<td class="left-num">'+totalNumber(r.total)+'</td>'
   +'</tr>';
 }
 
 function table(rows){
   const totals=rows.reduce((a,r)=>({qty:a.qty+r.quantity,taxable:a.taxable+r.taxable,cgst:a.cgst+r.cgst,sgst:a.sgst+r.sgst,igst:a.igst+r.igst,total:a.total+r.total}),{qty:0,taxable:0,cgst:0,sgst:0,igst:0,total:0});
-  const filler='<tr class="filler" aria-hidden="true">'+Array.from({length:13},()=>'<td></td>').join('')+'</tr>';
-  return '<section class="products"><table class="product-table">'+columns
+  const filler='<tr class="filler" aria-hidden="true">'+Array.from({length:showIgstColumns?13:11},()=>'<td></td>').join('')+'</tr>';
+  return '<section class="products"><table class="product-table">'+columns(showIgstColumns)
     +'<thead><tr>'
       +'<th rowspan="2">Sr.<br>No.</th>'
       +'<th rowspan="2">Name of Product / Service</th>'
@@ -501,14 +520,14 @@ function table(rows){
       +'<th rowspan="2">Taxable<br>Value</th>'
       +'<th colspan="2">CGST</th>'
       +'<th colspan="2">SGST</th>'
-      +'<th colspan="2">IGST</th>'
+      +(showIgstColumns?'<th colspan="2">IGST</th>':'')
       +'<th rowspan="2">Total</th>'
     +'</tr><tr>'
       +'<th>%</th><th>Amount</th>'
       +'<th>%</th><th>Amount</th>'
-      +'<th>%</th><th>Amount</th>'
+      +(showIgstColumns?'<th>%</th><th>Amount</th>':'')
     +'</tr></thead>'
-    +'<tbody>'+rows.map(productRow).join('')+filler+'</tbody>'
+    +'<tbody>'+rows.map(row=>productRow(row,showIgstColumns)).join('')+filler+'</tbody>'
     +'<tfoot><tr>'
       +'<td colspan="3" class="page-total-label">Page Total</td>'
       +'<td class="center">'+totals.qty+'</td>'
@@ -518,9 +537,8 @@ function table(rows){
       +'<td class="left-num">'+money(totals.cgst)+'</td>'
       +'<td></td>'
       +'<td class="left-num">'+money(totals.sgst)+'</td>'
-      +'<td></td>'
-      +'<td class="left-num">'+money(totals.igst)+'</td>'
-      +'<td class="left-num">'+money(totals.total)+'</td>'
+      +(showIgstColumns?'<td></td><td class="left-num">'+money(totals.igst)+'</td>':'')
+      +'<td class="left-num">'+totalMoney(totals.total)+'</td>'
     +'</tr></tfoot>'
   +'</table></section>';
 }
@@ -594,7 +612,7 @@ async function paginate(){
   const bodyHeight=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--product-body-height'))*96/25.4;
   const sizing=document.createElement('table');
   sizing.className='product-table';
-  sizing.innerHTML=columns+'<tbody>'+D.rows.map(productRow).join('')+'</tbody>';
+  sizing.innerHTML=columns(showIgstColumns)+'<tbody>'+D.rows.map(row=>productRow(row,showIgstColumns)).join('')+'</tbody>';
   sizing.style.height='auto';
   sizing.tBodies[0].style.height='auto';
   measure.appendChild(sizing);
@@ -623,7 +641,7 @@ async function paginate(){
   for(const cell of document.querySelectorAll('.product-row .left-num,.product-row .center,.product-table tfoot .left-num')){
     let size=7;
     cell.style.whiteSpace='nowrap';
-    while(cell.scrollWidth>cell.clientWidth+1&&size>5.1){size-=.2;cell.style.fontSize=size+'pt'}
+    while(cell.scrollWidth>cell.clientWidth+1&&size>4.5){size-=.2;cell.style.fontSize=size+'pt'}
     if(cell.scrollWidth>cell.clientWidth+1) throw new Error('A financial value cannot fit its fixed column at a readable size.');
   }
   for(const p of document.querySelectorAll('.page')){

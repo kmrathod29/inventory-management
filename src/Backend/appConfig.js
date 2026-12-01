@@ -29,6 +29,7 @@ export function defaultInvoiceDefaults() {
     tpinNumber: "",
     vatPercent: "13",
     outOfGujarat: false,
+    showIgstColumn: true,
   };
 }
 
@@ -109,9 +110,9 @@ function validateAppConfig(config) {
   const defaults = defaultInvoiceDefaults();
   for (const key of Object.keys(defaults)) {
     const value = invoiceDefaults[key] ?? (key === "shopAddressLine1" ? invoiceDefaults.shopAddress ?? defaults[key] : defaults[key]);
-    if (key === "outOfGujarat") {
+    if (key === "outOfGujarat" || key === "showIgstColumn") {
       if (typeof value !== "boolean") {
-        throw new Error('Invoice default "outOfGujarat" must be true or false.');
+        throw new Error(`Invoice default "${key}" must be true or false.`);
       }
       defaults[key] = value;
       continue;

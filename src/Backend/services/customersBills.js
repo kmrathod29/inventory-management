@@ -1,5 +1,9 @@
 import { validateCustomer, validateBillPayload, normalizeText } from "../validation.js";
-import { addBill as createBill, adjustStock as adjustInventoryStock } from "../businessFlows.js";
+import {
+  addBill as createBill,
+  adjustStock as adjustInventoryStock,
+  assertStockAvailable,
+} from "../businessFlows.js";
 
 export function createCustomersService(ctx) {
 function addCustomer(customer) {
@@ -187,6 +191,7 @@ function editBill(billId, bill) {
     for (const item of oldItems) {
       adjustInventoryStock(ctx.db, item.product_name, item.base, item.bucket_size, item.quantity, item.product_sku_code);
     }
+    assertStockAvailable(ctx.db, normalizedBill.products);
 
     const previousTotal = Number(billRecord.total_purchased || 0);
     const previousPaid = Number(billRecord.amount_paid || 0);

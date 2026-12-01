@@ -9,6 +9,13 @@ export function BillingTaxSection({ settings, busy, onSave, onSaveGstinApiKey })
   const [assignedCategories, setAssignedCategories] = useState(new Set());
   const [newCategory, setNewCategory] = useState("");
 
+  useEffect(() => {
+    if (!settings?.invoiceDefaults) return;
+    // Settings are loaded asynchronously; sync the editor when saved defaults arrive.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setValues(settings.invoiceDefaults);
+  }, [settings?.invoiceDefaults]);
+
   const fields = [
     ["shopTagline", "Shop Tagline"],
     ["shopPan", "PAN Number"],
@@ -147,20 +154,39 @@ export function BillingTaxSection({ settings, busy, onSave, onSaveGstinApiKey })
         ))}
       </div>
 
-      <label className="settings-checkbox" htmlFor="billing-out-of-gujarat">
-        <input
-          id="billing-out-of-gujarat"
-          name="outOfGujarat"
-          type="checkbox"
-          checked={values.outOfGujarat === true}
-          onChange={(event) => {
-            const { name, checked } = event.target;
-            setValues((current) => ({ ...current, [name]: checked }));
-          }}
-          disabled={!settings || Boolean(busy)}
-        />
-        <span>Out of Gujarat sale (use IGST only)</span>
-      </label>
+      <div className="settings-tax-mode">
+        <span className={values.outOfGujarat === true ? "" : "is-active"}>In-state bill</span>
+        <label className="settings-tax-mode-switch">
+          <input
+            type="checkbox"
+            role="switch"
+            aria-label="Outside state (IGST only)"
+            checked={values.outOfGujarat === true}
+            onChange={(event) =>
+              setValues((current) => ({ ...current, outOfGujarat: event.target.checked }))
+            }
+            disabled={!settings || Boolean(busy)}
+          />
+          <span className="settings-tax-mode-track" aria-hidden="true" />
+        </label>
+        <span className={values.outOfGujarat === true ? "is-active" : ""}>Outside state (IGST only)</span>
+      </div>
+
+      {values.outOfGujarat !== true && (
+        <label className="settings-checkbox" htmlFor="billing-show-igst-column">
+          <input
+            id="billing-show-igst-column"
+            name="showIgstColumn"
+            type="checkbox"
+            checked={values.showIgstColumn !== false}
+            onChange={(event) =>
+              setValues((current) => ({ ...current, showIgstColumn: event.target.checked }))
+            }
+            disabled={!settings || Boolean(busy)}
+          />
+          <span>Show IGST columns on bills</span>
+        </label>
+      )}
 
       <div className="settings-panel-actions">
         <button

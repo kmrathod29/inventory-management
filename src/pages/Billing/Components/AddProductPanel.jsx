@@ -25,7 +25,7 @@ const blankForm = {
 // fields). Exposes addItem / clearForm / focusSearch via ref so BillDialog's
 // global shortcut handler (Shift+Enter, Ctrl+Backspace) can drive it.
 export const AddProductPanel = forwardRef(function AddProductPanel(
-  { products, usageMap, sessionMemory, initial, onAdd, onReplace, onClose, categoryHsnCodes = {} },
+  { products, usageMap, sessionMemory, initial, onAdd, onReplace, onClose, categoryHsnCodes = {}, getAvailableStock },
   ref,
 ) {
   const showToast = useToast();
@@ -51,7 +51,6 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
   const isEdit = initial?.editIndex != null;
   const bases = selectedProduct?.bases ?? [];
   const sizes = selectedProduct?.variants ?? [];
-  const [checkQuantity, setCheckQuantity] = useState(form.quantity);
   // Focus the search for a fresh add, or Quantity when prefilled (edit/clone).
   useEffect(() => {
     if (initial?.item) qtyRef.current?.focus();
@@ -145,6 +144,22 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
       showToast("Please fill in product name, quantity, and price.");
       return;
     }
+    const quantity = commitMath(form.quantity);
+    const availableStock = selectedProduct && getAvailableStock
+      ? getAvailableStock({
+          productName: selectedProduct.name,
+          skuCode: selectedProduct.sku_code || "",
+          base: form.base,
+          bucketSize: form.bucketSize,
+        }, isEdit ? initial.editIndex : undefined)
+      : null;
+    if (availableStock != null && Number(quantity) > availableStock) {
+      showToast(
+        `Insufficient stock for ${selectedProduct.name}. Available: ${availableStock}; requested: ${quantity}.`,
+        "error",
+      );
+      return;
+    }
     const item = {
       productName: form.productName.trim(),
       skuCode: selectedProduct?.sku_code || form.skuCode || "",
@@ -152,7 +167,7 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
       hsCode: categoryHsnCodes[selectedProduct?.category || selectedProduct?.bases?.[0]?.name || "General"] || "",
       base: form.base,
       bucketSize: form.bucketSize,
-      quantity: commitMath(form.quantity),
+      quantity,
       priceAtSale: commitMath(form.priceAtSale),
       purchaseDate: getBusinessDateISO(),
     };
@@ -165,12 +180,12 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
     }
 
     if (isEdit) {
-      onReplace?.(initial.editIndex, item);
+      if (onReplace?.(initial.editIndex, item) === false) return;
       onClose?.();
       return;
     }
 
-    onAdd?.(item);
+    if (onAdd?.(item) === false) return;
     if (keepOpen) {
       setSelectedProduct(null);
       setQuery("");
@@ -220,6 +235,14 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
     selectedBase && selectedVariant
       ? (selectedBase.stockMap?.[selectedVariant.id] ?? null)
       : null;
+  const availableStock = selectedProduct && selectedBase && selectedVariant && getAvailableStock
+    ? getAvailableStock({
+        productName: selectedProduct.name,
+        skuCode: selectedProduct.sku_code || "",
+        base: form.base,
+        bucketSize: form.bucketSize,
+      }, isEdit ? initial.editIndex : undefined)
+    : stock;
 
   return (
     <div
@@ -320,7 +343,6 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
           ref={qtyRef}
           value={form.quantity}
           onChange={(v) => {
-            setCheckQuantity(v);
             setForm((f) => ({ ...f, quantity: v }));
           }}
           onEnter={() => navigate("qty", "next")}
@@ -340,7 +362,12 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
           placeholder="Price (e.g. 5*100)"
         />
 
-        {stock != null && <p className="stock-hint">In stock: {stock}</p>}
+        {stock != null && (
+          <p className="stock-hint">
+            In stock: {stock}
+            {availableStock != null && availableStock !== stock && ` · Available to add: ${availableStock}`}
+          </p>
+        )}
 
         <div className="product-popup-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>
@@ -349,11 +376,7 @@ export const AddProductPanel = forwardRef(function AddProductPanel(
           <button
             type="button"
             className="btn-primary"
-            onClick={() =>
-              stock === "null" || stock < checkQuantity
-                ? showToast(`Stocks too low: ${stock} item remaining`, "error")
-                : addItem(false)
-            }
+            onClick={() => addItem(false)}
           >
             {isEdit ? "Save Item" : "Add"}
           </button>

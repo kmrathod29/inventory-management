@@ -194,7 +194,56 @@ export function BillDialog({
   const selectedRow = Math.min(selectedIndex, maxItemIndex);
 
   // ── line-item mutations ───────────────────────────────────────────
+  function getAvailableStock(item, ignoreIndex) {
+    const skuCode = String(item.skuCode ?? item.product_sku_code ?? "").trim().toLocaleLowerCase();
+    const productName = String(item.productName ?? item.product_name ?? "").trim().toLocaleLowerCase();
+    const product = products.find((entry) => skuCode
+      ? String(entry.sku_code || "").trim().toLocaleLowerCase() === skuCode
+      : String(entry.name || "").trim().toLocaleLowerCase() === productName);
+    if (!product) return null;
+
+    const bucketSize = Number(item.bucketSize ?? item.bucket_size);
+    const variant = product.variants?.find((entry) => Math.abs(Number(entry.bucket_size) - bucketSize) < 0.001);
+    const baseName = String(item.base || "").trim().toLocaleLowerCase();
+    const base = product.bases?.find((entry) => String(entry.name || "").trim().toLocaleLowerCase() === baseName);
+    if (!variant || !base) return null;
+
+    const stock = Number(base.stockMap?.[variant.id]);
+    if (!Number.isFinite(stock)) return null;
+
+    const matchesStock = (candidate) => {
+      const candidateSku = String(candidate.skuCode ?? candidate.product_sku_code ?? "").trim().toLocaleLowerCase();
+      const candidateName = String(candidate.productName ?? candidate.product_name ?? "").trim().toLocaleLowerCase();
+      const sameProduct = skuCode && candidateSku
+        ? skuCode === candidateSku
+        : productName === candidateName;
+      return sameProduct
+        && String(candidate.base || "").trim().toLocaleLowerCase() === baseName
+        && Math.abs(Number(candidate.bucketSize ?? candidate.bucket_size) - bucketSize) < 0.001;
+    };
+    const originalQuantity = (bill.products || [])
+      .filter(matchesStock)
+      .reduce((sum, candidate) => sum + (Number(candidate.quantity) || 0), 0);
+    const draftQuantity = form.products
+      .filter((candidate, index) => index !== ignoreIndex && matchesStock(candidate))
+      .reduce((sum, candidate) => sum + (Number(candidate.quantity) || 0), 0);
+
+    return Math.max(0, stock + originalQuantity - draftQuantity);
+  }
+
+  function canUseStock(item, ignoreIndex) {
+    const available = getAvailableStock(item, ignoreIndex);
+    const quantity = Number(item.quantity);
+    if (available == null || !Number.isFinite(quantity) || quantity <= available) return true;
+    showToast(
+      `Insufficient stock for ${item.productName}. Available: ${available}; requested: ${quantity}.`,
+      "error",
+    );
+    return false;
+  }
+
   function handleAddItem(item) {
+    if (!canUseStock(item)) return false;
     const category = item.category || products.find((product) => product.sku_code === item.skuCode)?.category || "General";
     const newItem = {
       ...item,
@@ -234,12 +283,15 @@ export function BillDialog({
           : existing),
       };
     });
+    return true;
   }
   function handleReplaceItem(index, item) {
+    if (!canUseStock(item, index)) return false;
     setForm((f) => ({
       ...f,
       products: f.products.map((p, i) => (i === index ? item : p)),
     }));
+    return true;
   }
   async function handleRemoveProduct(index) {
     const product = form.products[index];
@@ -251,16 +303,21 @@ export function BillDialog({
     }));
   }
   function handleChangeQty(index, delta) {
+    const item = form.products[index];
+    if (!item) return;
+    const quantity = Math.max(1, (parseFloat(item.quantity) || 0) + delta);
+    if (!canUseStock({ ...item, quantity }, index)) return;
     setForm((f) => ({
       ...f,
       products: f.products.map((p, i) => {
         if (i !== index) return p;
-        const q = Math.max(1, (parseFloat(p.quantity) || 0) + delta);
-        return { ...p, quantity: String(q) };
+        return { ...p, quantity: String(quantity) };
       }),
     }));
   }
   function handleSetQty(index, value) {
+    const item = form.products[index];
+    if (item && Number.isFinite(Number(value)) && !canUseStock({ ...item, quantity: Number(value) }, index)) return;
     setForm((f) => ({
       ...f,
       products: f.products.map((p, i) =>
@@ -352,6 +409,7 @@ export function BillDialog({
       selectedRow >= 0 && selectedRow < form.products.length
         ? selectedRow
         : form.products.length - 1;
+    if (!canUseStock(form.products[idx])) return;
     setForm((f) => ({
       ...f,
       products: [...f.products, { ...f.products[idx] }],
@@ -1077,6 +1135,7 @@ export function BillDialog({
             initial={panelInitial}
             onAdd={handleAddItem}
             onReplace={handleReplaceItem}
+            getAvailableStock={getAvailableStock}
             onClose={() => setShowPanel(false)}
           />
         )}
@@ -1416,6 +1475,7 @@ export function BillDialog({
           initial={panelInitial}
           onAdd={handleAddItem}
           onReplace={handleReplaceItem}
+          getAvailableStock={getAvailableStock}
           onClose={() => setShowPanel(false)}
         />
       )}

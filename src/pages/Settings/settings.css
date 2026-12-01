@@ -555,6 +555,73 @@
   height: 16px;
 }
 
+.settings-tax-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.settings-tax-mode > span {
+  color: var(--color-secondary);
+  font-weight: 500;
+}
+
+.settings-tax-mode > span.is-active {
+  color: var(--color-primary);
+  font-weight: 700;
+}
+
+.settings-tax-mode-switch {
+  position: relative;
+  display: inline-flex;
+  width: 44px;
+  height: 24px;
+  flex: none;
+}
+
+.settings-tax-mode-switch input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.settings-tax-mode-track {
+  width: 100%;
+  border-radius: 999px;
+  background: var(--border-color);
+  transition: background-color 150ms ease;
+  pointer-events: none;
+}
+
+.settings-tax-mode-track::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--background-primary);
+  transition: transform 150ms ease;
+}
+
+.settings-tax-mode-switch input:checked + .settings-tax-mode-track {
+  background: var(--primary);
+}
+
+.settings-tax-mode-switch input:checked + .settings-tax-mode-track::after {
+  transform: translateX(20px);
+}
+
+.settings-tax-mode-switch input:focus-visible + .settings-tax-mode-track {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
 @media (max-width: 720px) {
   .settings-page {
     padding: 24px 16px;

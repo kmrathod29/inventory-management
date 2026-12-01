@@ -475,6 +475,54 @@ export function adjustStock(db, productName, baseName, bucketSize, deltaQty, pro
     .run(deltaQty, base.id, variant.id);
 }
 
+export function assertStockAvailable(db, items) {
+  const requestedByStock = new Map();
+  for (const item of items) {
+    const product = item.skuCode
+      ? db.prepare("SELECT * FROM products WHERE sku_code = ?").get(item.skuCode)
+      : db.prepare("SELECT * FROM products WHERE TRIM(name) = TRIM(?) COLLATE NOCASE").get(item.productName);
+    if (!product) continue;
+
+    const variant = db
+      .prepare("SELECT * FROM variants WHERE product_id = ? AND ABS(bucket_size - ?) < 0.001")
+      .get(product.id, Number(item.bucketSize));
+    if (!variant) continue;
+
+    const base = db
+      .prepare("SELECT * FROM bases WHERE product_id = ? AND TRIM(name) = TRIM(?) COLLATE NOCASE")
+      .get(product.id, item.base);
+    if (!base) continue;
+
+    const stockRow = db
+      .prepare("SELECT stock FROM base_stock WHERE base_id = ? AND variant_id = ?")
+      .get(base.id, variant.id);
+    if (!stockRow) continue;
+
+    const key = `${base.id}:${variant.id}`;
+    const request = requestedByStock.get(key) || {
+      productName: product.name,
+      baseName: base.name,
+      bucketSize: variant.bucket_size,
+      quantity: 0,
+      baseId: base.id,
+      variantId: variant.id,
+    };
+    request.quantity += Number(item.quantity);
+    requestedByStock.set(key, request);
+  }
+
+  for (const request of requestedByStock.values()) {
+    const { stock } = db
+      .prepare("SELECT stock FROM base_stock WHERE base_id = ? AND variant_id = ?")
+      .get(request.baseId, request.variantId);
+    if (Number(stock) < request.quantity) {
+      throw new Error(
+        `Insufficient stock for "${request.productName}" (${request.baseName}, ${request.bucketSize}). Available: ${stock}; requested: ${request.quantity}.`,
+      );
+    }
+  }
+}
+
 function getLandingPrice(db, productName, bucketSize, productSkuCode = "") {
   const product = productSkuCode
     ? db.prepare("SELECT * FROM products WHERE sku_code = ?").get(productSkuCode)
@@ -521,6 +569,7 @@ export function addBill(db, customerId, bill) {
   }
 
   const run = db.transaction(() => {
+    assertStockAvailable(db, normalizedBill.products);
     const result = db
       .prepare(`
       INSERT INTO bills (
